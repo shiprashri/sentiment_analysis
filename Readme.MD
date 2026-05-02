@@ -1,4 +1,4 @@
-# SentiScope — AI Sentiment Analysis Dashboard
+# AI Sentiment Analysis Dashboard
 
 A real-time sentiment analysis web app with a beautiful dark dashboard, 
 Flask backend, SQLite database, and batch analysis support.
