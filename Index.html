@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SentiScope v2 — AI Sentiment Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0f;--surface:#13131a;--surface2:#1c1c28;--border:#2a2a3d;
+  --pos:#00e5a0;--neg:#ff4d6d;--neu:#7b8cde;--acc:#f0c040;
+  --joy:#FFD700;--anger:#FF4500;--fear:#9B59B6;--sadness:#4A90D9;--surprise:#FF8C00;--disgust:#2ECC71;
+  --text:#e8e8f0;--muted:#6b6b8a;
+  --font:'Syne',sans-serif;--mono:'Space Mono',monospace;
+  --r:12px;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;overflow-x:hidden}
+
+/* ── HEADER ── */
+header{position:sticky;top:0;z-index:200;background:rgba(10,10,15,0.9);backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);padding:14px 28px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px}
+.logo{font-size:20px;font-weight:800;background:linear-gradient(90deg,var(--pos),var(--acc));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;white-space:nowrap}
+.logo span{-webkit-text-fill-color:var(--muted);font-weight:400;font-size:12px;margin-left:8px}
+.hdr-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.status-pill{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--pos);animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.hdr-total{font-family:var(--mono);font-size:12px;color:var(--muted)}
+
+/* alert bell */
+.bell-btn{position:relative;background:none;border:1px solid var(--border);border-radius:8px;
+  padding:6px 12px;color:var(--text);cursor:pointer;font-size:16px;transition:.2s}
+.bell-btn:hover{border-color:var(--acc);color:var(--acc)}
+.bell-badge{position:absolute;top:-6px;right:-6px;background:var(--neg);color:#fff;
+  border-radius:50%;width:18px;height:18px;font-size:10px;font-family:var(--mono);
+  display:none;place-items:center;font-weight:700}
+.bell-badge.show{display:grid}
+
+/* nav tabs */
+.nav-tabs{display:flex;gap:4px;background:var(--surface2);border-radius:10px;padding:4px}
+.tab-btn{padding:7px 16px;border:none;border-radius:7px;background:transparent;
+  color:var(--muted);font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer;transition:.2s;white-space:nowrap}
+.tab-btn.active{background:var(--surface);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+
+/* ── LAYOUT ── */
+main{max-width:1300px;margin:0 auto;padding:24px 20px}
+.tab-panel{display:none}.tab-panel.active{display:block}
+
+/* ── CARDS ── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:24px}
+.card+.card{margin-top:16px}
+.section-title{font-family:var(--mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:18px}
+
+/* stat row */
+.stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:18px 20px;position:relative;overflow:hidden;transition:.2s}
+.stat-card:hover{transform:translateY(-2px);border-color:var(--acc)}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.stat-card.pos::before{background:var(--pos)}.stat-card.neg::before{background:var(--neg)}
+.stat-card.neu::before{background:var(--neu)}.stat-card.acc::before{background:var(--acc)}
+.stat-label{font-size:10px;font-family:var(--mono);color:var(--muted);letter-spacing:1px;text-transform:uppercase}
+.stat-value{font-size:34px;font-weight:800;margin:4px 0 2px;line-height:1}
+.stat-card.pos .stat-value{color:var(--pos)}.stat-card.neg .stat-value{color:var(--neg)}
+.stat-card.neu .stat-value{color:var(--neu)}.stat-card.acc .stat-value{color:var(--acc)}
+.stat-sub{font-size:11px;color:var(--muted)}
+
+/* inputs */
+textarea,input[type=text],input[type=url]{
+  width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  color:var(--text);font-family:var(--mono);font-size:13px;padding:12px 14px;
+  outline:none;transition:border-color .2s;resize:vertical}
+textarea{min-height:80px;max-height:220px;line-height:1.6}
+textarea:focus,input:focus{border-color:var(--pos)}
+::placeholder{color:var(--muted)}
+
+/* buttons */
+.btn{padding:10px 22px;border:none;border-radius:8px;font-family:var(--font);
+  font-size:13px;font-weight:700;cursor:pointer;transition:.2s;white-space:nowrap}
+.btn-primary{background:var(--pos);color:#0a0a0f;box-shadow:0 0 18px rgba(0,229,160,.2)}
+.btn-primary:hover{background:#00ffb3;transform:scale(1.02);box-shadow:0 0 28px rgba(0,229,160,.4)}
+.btn-secondary{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{border-color:var(--acc);color:var(--acc)}
+.btn-sm{padding:6px 14px;font-size:12px}
+.btn-danger{background:transparent;color:var(--neg);border:1px solid var(--neg)}
+.btn-danger:hover{background:var(--neg);color:#fff}
+.input-row{display:flex;gap:12px;align-items:flex-start}
+.btn-col{display:flex;flex-direction:column;gap:8px;min-width:110px}
+
+/* result card */
+.result-card{display:none;background:var(--surface2);border:1px solid var(--border);
+  border-radius:10px;padding:20px;margin-top:16px;animation:up .3s ease}
+.result-card.show{display:grid;grid-template-columns:auto 1fr auto;gap:20px;align-items:start}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.sentiment-badge{font-size:26px;font-weight:800;padding:10px 22px;border-radius:8px;
+  text-transform:uppercase;letter-spacing:1px;white-space:nowrap}
+.sentiment-badge.positive{background:rgba(0,229,160,.12);color:var(--pos);border:1px solid rgba(0,229,160,.3)}
+.sentiment-badge.negative{background:rgba(255,77,109,.12);color:var(--neg);border:1px solid rgba(255,77,109,.3)}
+.conf-label{font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:8px}
+.conf-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:12px}
+.conf-fill{height:100%;border-radius:2px;transition:width .8s ease}
+.conf-fill.positive{background:var(--pos)}.conf-fill.negative{background:var(--neg)}
+.prob-row{display:flex;gap:16px;flex-wrap:wrap}
+.prob-item{font-family:var(--mono);font-size:12px}
+.prob-item .lbl{color:var(--muted)}
+.prob-item .val.positive{color:var(--pos)}.prob-item .val.negative{color:var(--neg)}
+
+/* emotion bars */
+.emotion-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.emo-item{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.emo-header{display:flex;justify-content:space-between;font-size:11px;font-family:var(--mono);margin-bottom:6px}
+.emo-name{color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.emo-val{font-weight:700}
+.emo-bar{height:3px;background:var(--border);border-radius:2px;overflow:hidden}
+.emo-fill{height:100%;border-radius:2px;transition:width .8s ease}
+
+/* word cloud */
+.wordcloud-wrap{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0;min-height:60px}
+.wc-word{padding:5px 12px;border-radius:20px;font-family:var(--mono);cursor:default;
+  transition:.2s;border:1px solid transparent}
+.wc-word:hover{transform:scale(1.08)}
+
+/* charts grid */
+.chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px}
+.chart-card canvas{max-height:240px}
+
+/* history table */
+.history-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.history-header{padding:18px 22px;display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--border);flex-wrap:wrap;gap:12px}
+.filter-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.filter-btn{font-family:var(--mono);font-size:11px;padding:5px 12px;border-radius:20px;
+  border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;transition:.2s}
+.filter-btn:hover,.filter-btn.active{border-color:var(--pos);color:var(--pos);background:rgba(0,229,160,.08)}
+.filter-btn.fn.active{border-color:var(--neg);color:var(--neg);background:rgba(255,77,109,.08)}
+table{width:100%;border-collapse:collapse}
+th{padding:11px 14px;text-align:left;font-family:var(--mono);font-size:10px;letter-spacing:1.5px;
+  text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border);background:var(--surface2)}
+td{padding:11px 14px;font-size:13px;border-bottom:1px solid rgba(42,42,61,.5);vertical-align:middle}
+tr:hover td{background:rgba(255,255,255,.02)}
+tr:last-child td{border-bottom:none}
+.tag-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-family:var(--mono);
+  font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-right:3px}
+.tag-badge.positive{background:rgba(0,229,160,.12);color:var(--pos);border:1px solid rgba(0,229,160,.3)}
+.tag-badge.negative{background:rgba(255,77,109,.12);color:var(--neg);border:1px solid rgba(255,77,109,.3)}
+.mono-sm{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.icon-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:15px;transition:.2s;padding:3px 6px}
+.icon-btn:hover.del{color:var(--neg)}.icon-btn:hover.note-ico{color:var(--acc)}
+
+/* pagination */
+.pagination{padding:14px 22px;display:flex;align-items:center;justify-content:space-between;
+  border-top:1px solid var(--border);font-family:var(--mono);font-size:12px;color:var(--muted)}
+.page-btns{display:flex;gap:5px}
+.page-btn{width:28px;height:28px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:6px;color:var(--text);font-family:var(--mono);font-size:12px;cursor:pointer;
+  transition:.2s;display:grid;place-items:center}
+.page-btn:hover,.page-btn.active{border-color:var(--pos);color:var(--pos)}
+.page-btn:disabled{opacity:.3;cursor:not-allowed;pointer-events:none}
+
+/* batch results */
+.batch-results{margin-top:14px;display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto}
+.batch-item{display:flex;align-items:center;gap:10px;padding:10px 14px;
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;animation:up .2s ease}
+.batch-item .btxt{flex:1;font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* URL panel */
+.url-result{display:none;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:18px;margin-top:14px}
+.url-result.show{display:block;animation:up .3s ease}
+.url-excerpt{font-size:12px;font-family:var(--mono);color:var(--muted);line-height:1.6;
+  max-height:100px;overflow:hidden;text-overflow:ellipsis;margin-top:10px;
+  border-left:2px solid var(--border);padding-left:10px}
+
+/* note modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:500;
+  display:none;place-items:center;backdrop-filter:blur(4px)}
+.modal-overlay.show{display:grid}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:28px;width:min(500px,92vw);animation:up .25s ease}
+.modal h3{font-size:16px;font-weight:700;margin-bottom:18px}
+.modal label{display:block;font-family:var(--mono);font-size:11px;color:var(--muted);
+  text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;margin-top:14px}
+.modal-footer{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+
+/* alerts panel */
+.alerts-panel{position:fixed;top:60px;right:20px;width:340px;z-index:300;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  box-shadow:0 16px 40px rgba(0,0,0,.6);display:none;overflow:hidden}
+.alerts-panel.show{display:block;animation:up .2s ease}
+.alerts-header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.alerts-header h4{font-size:13px;font-weight:700}
+.alert-item{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:flex-start}
+.alert-item:last-child{border-bottom:none}
+.alert-dot{width:8px;height:8px;border-radius:50%;margin-top:4px;flex-shrink:0}
+.alert-dot.danger{background:var(--neg)}
+.alert-msg{font-size:12px;line-height:1.5;flex:1}
+.alert-ts{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:3px}
+.no-alerts{padding:24px;text-align:center;color:var(--muted);font-family:var(--mono);font-size:12px}
+
+/* loading / toast */
+.loading{display:none;align-items:center;gap:10px;color:var(--muted);font-family:var(--mono);font-size:12px;margin-top:12px}
+.loading.show{display:flex}
+.spinner{width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--pos);
+  border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;bottom:22px;right:22px;z-index:9999;background:var(--surface2);
+  border:1px solid var(--border);border-radius:10px;padding:12px 18px;
+  font-family:var(--mono);font-size:13px;box-shadow:0 8px 32px rgba(0,0,0,.5);
+  transform:translateY(80px);opacity:0;transition:.3s ease;max-width:300px}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.success{border-color:var(--pos);color:var(--pos)}
+.toast.error{border-color:var(--neg);color:var(--neg)}
+.toast.warn{border-color:var(--acc);color:var(--acc)}
+
+/* tags input */
+.tags-display{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag-chip{background:rgba(123,140,222,.15);color:var(--neu);border:1px solid rgba(123,140,222,.3);
+  border-radius:20px;padding:3px 10px;font-family:var(--mono);font-size:11px;cursor:pointer}
+.tag-chip:hover{background:rgba(123,140,222,.3)}
+
+/* responsive */
+@media(max-width:900px){.stat-row{grid-template-columns:1fr 1fr}.chart-grid{grid-template-columns:1fr}.result-card.show{grid-template-columns:1fr}.emotion-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){header{padding:12px 14px}.stat-row{grid-template-columns:1fr 1fr}main{padding:14px 12px}.nav-tabs{overflow-x:auto}.input-row{flex-direction:column}.btn-col{flex-direction:row}}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--surface)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<header>
+  <div class="logo">SentiScope <span>v2 · AI Dashboard</span></div>
+  <div class="nav-tabs">
+    <button class="tab-btn active" onclick="switchTab('analyze')">⚡ Analyze</button>
+    <button class="tab-btn" onclick="switchTab('charts')">📊 Charts</button>
+    <button class="tab-btn" onclick="switchTab('wordcloud')">☁️ Word Cloud</button>
+    <button class="tab-btn" onclick="switchTab('url')">🌐 URL</button>
+    <button class="tab-btn" onclick="switchTab('batch')">📋 Batch</button>
+    <button class="tab-btn" onclick="switchTab('history')">🕒 History</button>
+  </div>
+  <div class="hdr-right">
+    <div class="status-pill"><span class="dot"></span>LIVE</div>
+    <span class="hdr-total" id="hdr-total">—</span>
+    <button class="bell-btn" onclick="toggleAlerts()" title="Alerts">
+      🔔<span class="bell-badge" id="bell-badge">0</span>
+    </button>
+    <button class="btn btn-secondary btn-sm" onclick="exportCSV()">⬇ CSV</button>
+  </div>
+</header>
+
+<!-- ── ALERTS DROPDOWN ── -->
+<div class="alerts-panel" id="alerts-panel">
+  <div class="alerts-header">
+    <h4>🔔 Alerts</h4>
+    <button class="btn btn-secondary btn-sm" onclick="markAlertsSeen()">Mark all read</button>
+  </div>
+  <div id="alerts-list"></div>
+</div>
+
+<!-- ── MAIN ── -->
+<main>
+
+<!-- STAT CARDS (always visible) -->
+<div class="stat-row">
+  <div class="stat-card pos"><div class="stat-label">Positive</div><div class="stat-value" id="s-pos">—</div><div class="stat-sub">total</div></div>
+  <div class="stat-card neg"><div class="stat-label">Negative</div><div class="stat-value" id="s-neg">—</div><div class="stat-sub">total</div></div>
+  <div class="stat-card neu"><div class="stat-label">Today</div><div class="stat-value" id="s-today">—</div><div class="stat-sub">analyzed</div></div>
+  <div class="stat-card acc"><div class="stat-label">Avg Confidence</div><div class="stat-value" id="s-conf">—</div><div class="stat-sub">%</div></div>
+</div>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- TAB: ANALYZE -->
+<!-- ═══════════════════════════════════════ -->
+<div class="tab-panel active" id="tab-analyze">
+  <div class="card">
+    <div class="section-title">// Analyze Text</div>
+    <div class="input-row">
+      <textarea id="text-input" placeholder="Type or paste text… (Ctrl+Enter to analyze)" rows="3"></textarea>
+      <div class="btn-col">
+        <button class="btn btn-primary" onclick="analyze()">Analyze ↗</button>
+        <button class="btn btn-secondary" onclick="clearAnalyze()">Clear</button>
+      </div>
+    </div>
+    <div class="loading" id="ana-loading"><div class="spinner"></div>Analyzing…</div>
+
+    <!-- RESULT -->
+    <div class="result-card" id="result-card">
+      <div class="sentiment-badge" id="res-badge">—</div>
+      <div>
+        <div class="conf-label" id="res-conf">Confidence: —</div>
+        <div class="conf-bar"><div class="conf-fill" id="conf-fill" style="width:0%"></div></div>
+        <div class="prob-row" id="prob-row"></div>
+        <!-- EMOTION BARS -->
+        <div style="margin-top:14px">
+          <div class="section-title" style="margin-bottom:10px">// Emotion Breakdown</div>
+          <div class="emotion-grid" id="emotion-grid"></div>
+        </div>
+      </div>
+      <!-- KEYWORDS mini -->
+      <div style="min-width:140px">
+        <div class="section-title" style="margin-bottom:8px">// Top Words</div>
+        <div id="res-keywords" style="font-family:var(--mono);font-size:11px;line-height:2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NOTE + TAG for latest prediction -->
+  <div class="card" id="note-quick-card" style="display:none">
+    <div class="section-title">// Add Note & Tags to this Prediction</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div>
+        <label style="font-family:var(--mono);font-size:11px;color:var(--muted);display:block;margin-bottom:6px">NOTE</label>
+        <textarea id="quick-note" rows="2" placeholder="Add a note…" style="min-height:60px"></textarea>
+      </div>
+      <div>
+        <label style="font-family:var(--mono);font-size:11px;color:var(--muted);display:block;margin-bottom:6px">TAGS (comma-separated)</label>
+        <input type="text" id="quick-tags" placeholder="e.g. review, product, urgent"/>
+      </div>
+    </div>
+    <button class="btn btn-secondary btn-sm" style="margin-top:10px" onclick="saveQuickNote()">Save Note & Tags</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- TAB: CHARTS -->
+<!-- ═══════════════════════════════════════ -->
+<div class="tab-panel" id="tab-charts">
+  <div class="chart-grid">
+    <div class="chart-card"><div class="section-title">// Sentiment Distribution</div><canvas id="pie-chart"></canvas></div>
+    <div class="chart-card"><div class="section-title">// 7-Day Trend</div><canvas id="trend-chart"></canvas></div>
+    <div class="chart-card"><div class="section-title">// Hourly Activity (Last 24h)</div><canvas id="hourly-chart"></canvas></div>
+    <div class="chart-card"><div class="section-title">// Confidence Distribution</div><canvas id="conf-chart"></canvas></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- TAB: WORD CLOUD -->
+<!-- ═══════════════════════════════════════ -->
+<div class="tab-panel" id="tab-wordcloud">
+  <div class="card">
+    <div class="section-title">// Most Common Words (last 200 predictions)</div>
+    <div class="wordcloud-wrap" id="wordcloud-wrap">
+      <div style="color:var(--muted);font-family:var(--mono);font-size:12px">Loading word cloud…</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- TAB: URL ANALYZER -->
+<!-- ═══════════════════════════════════════ -->
+<div class="tab-panel" id="tab-url">
+  <div class="card">
+    <div class="section-title">// Analyze Webpage Sentiment</div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;font-family:var(--mono)">
+      Enter any URL — the page text will be extracted and analyzed automatically.
+    </p>
+    <div class="input-row">
+      <input type="url" id="url-input" placeholder="https://example.com/article"/>
+      <div class="btn-col">
+        <button class="btn btn-primary" onclick="analyzeURL()">Fetch & Analyze ↗</button>
+      </div>
+    </div>
+    <div class="loading" id="url-loading"><div class="spinner"></div>Fetching page…</div>
+    <div class="url-result" id="url-result">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <div class="sentiment-badge" id="url-badge">—</div>
+        <div>
+          <div class="conf-label" id="url-conf">Confidence: —</div>
+          <div class="conf-bar" style="width:200px"><div class="conf-fill" id="url-conf-fill" style="width:0%"></div></div>
+          <div class="prob-row" id="url-prob-row" style="margin-top:8px"></div>
+        </div>
+        <div id="url-char-count" style="font-family:var(--mono);font-size:11px;color:var(--muted)"></div>
+      </div>
+      <!-- Emotions for URL -->
+      <div style="margin-top:16px">
+        <div class="section-title" style="margin-bottom:10px">// Emotion Breakdown</div>
+        <div class="emotion-grid" id="url-emotion-grid"></div>
+      </div>
+      <!-- Keywords for URL -->
+      <div style="margin-top:16px">
+        <div class="section-title" style="margin-bottom:8px">// Top Keywords</div>
+        <div class="wordcloud-wrap" id="url-keywords-cloud"></div>
+      </div>
+      <!-- Excerpt -->
+      <div class="section-title" style="margin-top:14px;margin-bottom:6px">// Extracted Text Preview</div>
+      <div class="url-excerpt" id="url-excerpt"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- TAB: BATCH -->
+<!-- ═══════════════════════════════════════ -->
+<div class="tab-panel" id="tab-batch">
+  <div class="card">
+    <div class="section-title">// Batch Analysis — one sentence per line (max 100)</div>
+    <div class="input-row">
+      <textarea id="batch-input" placeholder="I love this product&#10;Terrible service&#10;Average experience" rows="5"></textarea>
+      <div class="btn-col">
+        <button class="btn btn-primary" onclick="runBatch()">Run Batch ↗</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('batch-input').value=''">Clear</button>
+      </div>
+    </div>
+    <div class="loading" id="batch-loading"><div class="spinner"></div>Processing…</div>
+    <div class="batch-results" id="batch-results"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- TAB: HISTORY -->
+<!-- ═══════════════════════════════════════ -->
+<div class="tab-panel" id="tab-history">
+  <div class="history-card">
+    <div class="history-header">
+      <div class="section-title" style="margin-bottom:0">// Prediction History</div>
+      <div class="filter-row">
+        <input type="text" id="search-input" placeholder="Search…" style="width:140px" oninput="debounceSearch()"/>
+        <button class="filter-btn active" id="f-all" onclick="setFilter('')">All</button>
+        <button class="filter-btn" id="f-pos" onclick="setFilter('positive')">Positive</button>
+        <button class="filter-btn fn" id="f-neg" onclick="setFilter('negative')">Negative</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr>
+        <th>#</th><th>Text</th><th>Sentiment</th><th>Confidence</th>
+        <th>Top Emotion</th><th>Tags</th><th>Time</th><th></th>
+      </tr></thead>
+      <tbody id="hist-tbody"></tbody>
+    </table>
+    <div class="pagination">
+      <span id="page-info">—</span>
+      <div class="page-btns">
+        <button class="page-btn" id="prev-btn" onclick="changePage(-1)">‹</button>
+        <button class="page-btn" id="next-btn" onclick="changePage(1)">›</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- ── NOTE MODAL ── -->
+<div class="modal-overlay" id="note-modal">
+  <div class="modal">
+    <h3>✏️ Edit Note & Tags</h3>
+    <input type="hidden" id="modal-pred-id"/>
+    <label>Note</label>
+    <textarea id="modal-note" rows="3" placeholder="Add a note about this prediction…" style="min-height:70px"></textarea>
+    <label>Tags <span style="color:var(--muted);font-size:10px">(comma-separated)</span></label>
+    <input type="text" id="modal-tags" placeholder="e.g. urgent, review, customer"/>
+    <div class="tags-display" id="modal-tags-preview"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+const API = "";
+let pieC=null,trendC=null,hourlyC=null,confC=null;
+let curPage=1,curFilter="",curSearch="",searchTimer=null;
+let lastPredId=null;
+
+// ── TABS ────────────────────────────────────────────
+function switchTab(name){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  event.target.classList.add('active');
+  if(name==='charts')   loadCharts();
+  if(name==='wordcloud')loadWordCloud();
+  if(name==='history')  loadHistory();
+}
+
+// ── TOAST ────────────────────────────────────────────
+function toast(msg,type='success'){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className=`toast ${type} show`;
+  setTimeout(()=>t.className='toast',2800);
+}
+
+// ── ANALYZE ─────────────────────────────────────────
+async function analyze(){
+  const text=document.getElementById('text-input').value.trim();
+  if(!text){toast('Please enter some text','error');return}
+  document.getElementById('ana-loading').className='loading show';
+  document.getElementById('result-card').className='result-card';
+  document.getElementById('note-quick-card').style.display='none';
+  try{
+    const res=await fetch(`${API}/api/predict`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+    const d=await res.json();
+    if(!res.ok){toast(d.error||'Error','error');return}
+    renderResult(d);
+    loadStats();
+  }catch(e){toast('Cannot reach API server','error')}
+  finally{document.getElementById('ana-loading').className='loading'}
+}
+
+function renderResult(d){
+  const badge=document.getElementById('res-badge');
+  badge.textContent=d.sentiment.toUpperCase();
+  badge.className='sentiment-badge '+d.sentiment;
+  document.getElementById('res-conf').textContent=`Confidence: ${d.confidence}%`;
+  const fill=document.getElementById('conf-fill');
+  fill.className='conf-fill '+d.sentiment;
+  fill.style.width='0%';
+  setTimeout(()=>fill.style.width=d.confidence+'%',50);
+
+  // probs
+  const pr=document.getElementById('prob-row');
+  pr.innerHTML='';
+  for(const[cls,pct] of Object.entries(d.all_probs||{}))
+    pr.innerHTML+=`<div class="prob-item"><span class="lbl">${cls} </span><span class="val ${cls}">${pct}%</span></div>`;
+
+  // emotions
+  renderEmotions(d.emotions||{}, 'emotion-grid');
+
+  // keywords
+  const kw=document.getElementById('res-keywords');
+  kw.innerHTML=(d.keywords||[]).slice(0,8).map(k=>`<span style="color:var(--muted)">${k.word}</span> <span style="color:var(--acc)">${k.count}</span><br>`).join('');
+
+  document.getElementById('result-card').className='result-card show';
+
+  // show quick note card — we'll get the last ID from history on next load
+  // store a flag so we can save note for this prediction
+  setTimeout(async()=>{
+    const r=await fetch(`${API}/api/history?limit=1`);
+    const data=await r.json();
+    if(data.data&&data.data[0]){
+      lastPredId=data.data[0].id;
+      document.getElementById('note-quick-card').style.display='block';
+    }
+  },300);
+}
+
+function renderEmotions(emotions, gridId){
+  const colors={joy:'#FFD700',anger:'#FF4500',fear:'#9B59B6',sadness:'#4A90D9',surprise:'#FF8C00',disgust:'#2ECC71'};
+  const emojis={joy:'😊',anger:'😠',fear:'😨',sadness:'😢',surprise:'😲',disgust:'🤢'};
+  const grid=document.getElementById(gridId);
+  grid.innerHTML='';
+  const sorted=Object.entries(emotions).sort((a,b)=>b[1]-a[1]);
+  for(const[emo,pct] of sorted){
+    const div=document.createElement('div');
+    div.className='emo-item';
+    div.innerHTML=`
+      <div class="emo-header">
+        <span class="emo-name">${emojis[emo]||''} ${emo}</span>
+        <span class="emo-val" style="color:${colors[emo]||'#fff'}">${pct}%</span>
+      </div>
+      <div class="emo-bar"><div class="emo-fill" style="width:0%;background:${colors[emo]||'#fff'}"></div></div>`;
+    grid.appendChild(div);
+    setTimeout(()=>div.querySelector('.emo-fill').style.width=pct+'%',80);
+  }
+}
+
+async function saveQuickNote(){
+  if(!lastPredId){toast('No prediction to annotate','error');return}
+  const note=document.getElementById('quick-note').value;
+  const tags=document.getElementById('quick-tags').value;
+  await fetch(`${API}/api/note/${lastPredId}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({note,tags})});
+  toast('Note saved ✓');
+}
+
+function clearAnalyze(){
+  document.getElementById('text-input').value='';
+  document.getElementById('result-card').className='result-card';
+  document.getElementById('note-quick-card').style.display='none';
+}
+
+// ── STATS ────────────────────────────────────────────
+async function loadStats(){
+  try{
+    const res=await fetch(`${API}/api/stats`);
+    const d=await res.json();
+    document.getElementById('s-pos').textContent=d.positive.toLocaleString();
+    document.getElementById('s-neg').textContent=d.negative.toLocaleString();
+    document.getElementById('s-today').textContent=d.today.toLocaleString();
+    document.getElementById('s-conf').textContent=d.avg_conf+'%';
+    document.getElementById('hdr-total').textContent=(d.total||0).toLocaleString()+' total';
+    window._statsData=d;
+  }catch(e){}
+}
+
+// ── CHARTS ───────────────────────────────────────────
+async function loadCharts(){
+  await loadStats();
+  const d=window._statsData;
+  if(!d)return;
+  renderPie(d); renderTrend(d.trend); renderHourly(d.hourly); renderConfDist(d.conf_dist);
+}
+
+function mkChart(id,cfg){
+  const ctx=document.getElementById(id);
+  if(!ctx)return null;
+  return new Chart(ctx,cfg);
+}
+
+function renderPie(d){
+  if(pieC)pieC.destroy();
+  pieC=mkChart('pie-chart',{type:'doughnut',data:{
+    labels:['Positive','Negative'],
+    datasets:[{data:[d.positive,d.negative],backgroundColor:['rgba(0,229,160,.85)','rgba(255,77,109,.85)'],
+      borderColor:['#0a0a0f','#0a0a0f'],borderWidth:3,hoverOffset:8}]},
+    options:{cutout:'65%',plugins:{legend:{labels:{color:'#6b6b8a',font:{family:'Space Mono',size:11},padding:14}}}}});
+}
+
+function renderTrend(trend){
+  if(trendC)trendC.destroy();
+  trendC=mkChart('trend-chart',{type:'line',data:{
+    labels:trend.map(t=>t.date.slice(5)),
+    datasets:[
+      {label:'Positive',data:trend.map(t=>t.positive),borderColor:'rgba(0,229,160,.9)',backgroundColor:'rgba(0,229,160,.08)',tension:.4,fill:true,pointRadius:4},
+      {label:'Negative',data:trend.map(t=>t.negative),borderColor:'rgba(255,77,109,.9)',backgroundColor:'rgba(255,77,109,.08)',tension:.4,fill:true,pointRadius:4}
+    ]},options:{plugins:{legend:{labels:{color:'#6b6b8a',font:{family:'Space Mono',size:11}}}},
+      scales:{x:{grid:{color:'rgba(42,42,61,.5)'},ticks:{color:'#6b6b8a',font:{family:'Space Mono',size:10}}},
+               y:{grid:{color:'rgba(42,42,61,.5)'},ticks:{color:'#6b6b8a',font:{family:'Space Mono',size:10}},beginAtZero:true}}}});
+}
+
+function renderHourly(hourly){
+  if(hourlyC)hourlyC.destroy();
+  hourlyC=mkChart('hourly-chart',{type:'bar',data:{
+    labels:hourly.map(h=>h.hour),
+    datasets:[
+      {label:'Positive',data:hourly.map(h=>h.positive),backgroundColor:'rgba(0,229,160,.7)',borderRadius:4},
+      {label:'Negative',data:hourly.map(h=>h.negative),backgroundColor:'rgba(255,77,109,.7)',borderRadius:4}
+    ]},options:{plugins:{legend:{labels:{color:'#6b6b8a',font:{family:'Space Mono',size:11}}}},
+      scales:{x:{grid:{display:false},ticks:{color:'#6b6b8a',font:{family:'Space Mono',size:9},maxTicksLimit:12}},
+               y:{grid:{color:'rgba(42,42,61,.5)'},ticks:{color:'#6b6b8a',font:{family:'Space Mono',size:10}},beginAtZero:true}},
+      barPercentage:.7}});
+}
+
+function renderConfDist(conf_dist){
+  if(confC)confC.destroy();
+  confC=mkChart('conf-chart',{type:'bar',data:{
+    labels:conf_dist.map(b=>b.bucket+'%'),
+    datasets:[{label:'Predictions',data:conf_dist.map(b=>b.count),
+      backgroundColor:['rgba(255,77,109,.7)','rgba(255,140,0,.7)','rgba(240,192,64,.7)','rgba(123,140,222,.7)','rgba(0,229,160,.6)','rgba(0,229,160,.9)'],
+      borderRadius:6}]},
+    options:{plugins:{legend:{display:false}},
+      scales:{x:{grid:{display:false},ticks:{color:'#6b6b8a',font:{family:'Space Mono',size:10}}},
+               y:{grid:{color:'rgba(42,42,61,.5)'},ticks:{color:'#6b6b8a',font:{family:'Space Mono',size:10}},beginAtZero:true}}}});
+}
+
+// ── WORD CLOUD ───────────────────────────────────────
+async function loadWordCloud(){
+  await loadStats();
+  const words=window._statsData?.wordcloud||[];
+  const wrap=document.getElementById('wordcloud-wrap');
+  if(!words.length){wrap.innerHTML='<div style="color:var(--muted);font-family:var(--mono);font-size:12px">No data yet — analyze some text first!</div>';return}
+  const maxC=words[0]?.count||1;
+  const palette=['#00e5a0','#ff4d6d','#7b8cde','#f0c040','#FF8C00','#9B59B6','#4A90D9','#2ECC71'];
+  wrap.innerHTML='';
+  words.forEach((item,i)=>{
+    const ratio=item.count/maxC;
+    const size=Math.round(11+ratio*22);
+    const span=document.createElement('span');
+    span.className='wc-word';
+    span.textContent=item.word;
+    span.title=`${item.word}: ${item.count} occurrences`;
+    span.style.cssText=`font-size:${size}px;color:${palette[i%palette.length]};font-family:var(--mono);font-weight:${ratio>.5?700:400};opacity:${0.5+ratio*0.5}`;
+    wrap.appendChild(span);
+  });
+}
+
+// ── URL ANALYZER ─────────────────────────────────────
+async function analyzeURL(){
+  const url=document.getElementById('url-input').value.trim();
+  if(!url){toast('Enter a URL','error');return}
+  document.getElementById('url-loading').className='loading show';
+  document.getElementById('url-result').className='url-result';
+  try{
+    const res=await fetch(`${API}/api/analyze-url`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+    const d=await res.json();
+    if(!res.ok){toast(d.error||'Failed to fetch URL','error');return}
+
+    const badge=document.getElementById('url-badge');
+    badge.textContent=d.sentiment.toUpperCase();
+    badge.className='sentiment-badge '+d.sentiment;
+    document.getElementById('url-conf').textContent=`Confidence: ${d.confidence}%`;
+    const fill=document.getElementById('url-conf-fill');
+    fill.className='conf-fill '+d.sentiment;
+    fill.style.width='0%';
+    setTimeout(()=>fill.style.width=d.confidence+'%',50);
+
+    const pr=document.getElementById('url-prob-row');
+    pr.innerHTML='';
+    for(const[cls,pct] of Object.entries(d.all_probs||{}))
+      pr.innerHTML+=`<div class="prob-item"><span class="lbl">${cls} </span><span class="val ${cls}">${pct}%</span></div>`;
+
+    document.getElementById('url-char-count').textContent=`${d.char_count} chars extracted`;
+    document.getElementById('url-excerpt').textContent=d.text||'';
+
+    renderEmotions(d.emotions||{}, 'url-emotion-grid');
+
+    // keywords as mini word cloud
+    const kwCloud=document.getElementById('url-keywords-cloud');
+    kwCloud.innerHTML='';
+    const palette=['#00e5a0','#ff4d6d','#7b8cde','#f0c040','#FF8C00'];
+    (d.keywords||[]).slice(0,15).forEach((k,i)=>{
+      const span=document.createElement('span');
+      span.className='wc-word';
+      span.textContent=k.word;
+      span.style.color=palette[i%palette.length];
+      span.style.fontFamily='var(--mono)';
+      span.style.fontSize='13px';
+      kwCloud.appendChild(span);
+    });
+
+    document.getElementById('url-result').className='url-result show';
+    loadStats();
+    toast('URL analyzed ✓');
+  }catch(e){toast('Network error — check the URL','error')}
+  finally{document.getElementById('url-loading').className='loading'}
+}
+
+// ── BATCH ─────────────────────────────────────────────
+async function runBatch(){
+  const lines=document.getElementById('batch-input').value.trim().split('\n').map(l=>l.trim()).filter(Boolean);
+  if(!lines.length){toast('Enter at least one line','error');return}
+  if(lines.length>100){toast('Max 100 lines','error');return}
+  const container=document.getElementById('batch-results');
+  container.innerHTML='';
+  document.getElementById('batch-loading').className='loading show';
+  try{
+    const res=await fetch(`${API}/api/batch`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texts:lines})});
+    const data=await res.json();
+    for(const item of data.results){
+      const topEmo=Object.entries(item.emotions||{}).sort((a,b)=>b[1]-a[1])[0];
+      const emoStr=topEmo&&topEmo[1]>0?`<span style="font-size:10px;color:var(--muted)">${topEmo[0]}</span>`:'';
+      const div=document.createElement('div');
+      div.className='batch-item';
+      div.innerHTML=`<span class="tag-badge ${item.sentiment}">${item.sentiment}</span>
+        <span class="mono-sm">${item.confidence}%</span>
+        ${emoStr}
+        <span class="btxt">${esc(item.text)}</span>`;
+      container.appendChild(div);
+    }
+    loadStats();
+    toast(`Batch done: ${data.count} items`);
+  }catch(e){toast('Batch failed','error')}
+  finally{document.getElementById('batch-loading').className='loading'}
+}
+
+// ── HISTORY ───────────────────────────────────────────
+async function loadHistory(){
+  try{
+    const params=new URLSearchParams({page:curPage,limit:10,sentiment:curFilter,search:curSearch});
+    const res=await fetch(`${API}/api/history?${params}`);
+    const d=await res.json();
+    renderHistory(d);
+  }catch(e){}
+}
+
+function renderHistory(d){
+  const tbody=document.getElementById('hist-tbody');
+  tbody.innerHTML='';
+  if(!d.data.length){
+    tbody.innerHTML=`<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:32px;font-family:var(--mono);font-size:12px">No records found</td></tr>`;
+  } else {
+    for(const r of d.data){
+      const topEmo=Object.entries(r.emotions||{}).sort((a,b)=>b[1]-a[1])[0];
+      const emoCell=topEmo&&topEmo[1]>0?`${topEmo[0]} (${topEmo[1]}%)`:'-';
+      const tagsHtml=(r.tags||'').split(',').filter(t=>t.trim()).map(t=>`<span class="tag-chip">${esc(t.trim())}</span>`).join('');
+      const tr=document.createElement('tr');
+      tr.innerHTML=`
+        <td class="mono-sm">#${r.id}</td>
+        <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.text)}">${esc(r.text)}</td>
+        <td><span class="tag-badge ${r.sentiment}">${r.sentiment}</span></td>
+        <td class="mono-sm">${r.confidence}%</td>
+        <td class="mono-sm">${emoCell}</td>
+        <td><div class="tags-display" style="margin:0;gap:4px">${tagsHtml||'<span class="mono-sm">—</span>'}</div></td>
+        <td class="mono-sm">${r.created_at}</td>
+        <td style="white-space:nowrap">
+          <button class="icon-btn note-ico" title="Edit note/tags" onclick="openModal(${r.id},'${esc(r.note||'')}','${esc(r.tags||'')}')">✏️</button>
+          <button class="icon-btn del" title="Delete" onclick="delPred(${r.id},this)">×</button>
+        </td>`;
+      tbody.appendChild(tr);
+    }
+  }
+  document.getElementById('page-info').textContent=`Page ${d.page} of ${d.pages||1} (${d.total} records)`;
+  document.getElementById('prev-btn').disabled=d.page<=1;
+  document.getElementById('next-btn').disabled=d.page>=d.pages;
+}
+
+function setFilter(val){
+  curFilter=val; curPage=1;
+  ['f-all','f-pos','f-neg'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  const map={'':'f-all','positive':'f-pos','negative':'f-neg'};
+  document.getElementById(map[val]).classList.add('active');
+  loadHistory();
+}
+function debounceSearch(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{curSearch=document.getElementById('search-input').value.trim();curPage=1;loadHistory()},350)}
+function changePage(dir){curPage=Math.max(1,curPage+dir);loadHistory()}
+async function delPred(id,btn){
+  await fetch(`${API}/api/delete/${id}`,{method:'DELETE'});
+  btn.closest('tr').style.opacity='.3';
+  setTimeout(()=>{loadHistory();loadStats()},300);
+  toast('Deleted');
+}
+
+// ── NOTE MODAL ────────────────────────────────────────
+function openModal(id,note,tags){
+  document.getElementById('modal-pred-id').value=id;
+  document.getElementById('modal-note').value=note;
+  document.getElementById('modal-tags').value=tags;
+  updateTagsPreview();
+  document.getElementById('note-modal').className='modal-overlay show';
+}
+function closeModal(){document.getElementById('note-modal').className='modal-overlay'}
+function updateTagsPreview(){
+  const tags=document.getElementById('modal-tags').value.split(',').map(t=>t.trim()).filter(Boolean);
+  document.getElementById('modal-tags-preview').innerHTML=tags.map(t=>`<span class="tag-chip">${esc(t)}</span>`).join('');
+}
+document.getElementById('modal-tags').addEventListener('input',updateTagsPreview);
+async function saveModal(){
+  const id=document.getElementById('modal-pred-id').value;
+  const note=document.getElementById('modal-note').value;
+  const tags=document.getElementById('modal-tags').value;
+  await fetch(`${API}/api/note/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({note,tags})});
+  closeModal(); loadHistory(); toast('Saved ✓');
+}
+
+// ── ALERTS ────────────────────────────────────────────
+async function loadAlerts(){
+  try{
+    const res=await fetch(`${API}/api/alerts`);
+    const d=await res.json();
+    const badge=document.getElementById('bell-badge');
+    badge.textContent=d.unseen;
+    badge.className=d.unseen>0?'bell-badge show':'bell-badge';
+    const list=document.getElementById('alerts-list');
+    if(!d.alerts.length){list.innerHTML='<div class="no-alerts">No alerts yet</div>';return}
+    list.innerHTML='';
+    for(const a of d.alerts){
+      const div=document.createElement('div');
+      div.className='alert-item';
+      div.innerHTML=`<div class="alert-dot ${a.level}"></div>
+        <div><div class="alert-msg">${esc(a.message)}</div>
+        <div class="alert-ts">${(a.created_at||'').slice(0,19).replace('T',' ')}</div></div>
+        <button class="icon-btn del" onclick="delAlert(${a.id},this)">×</button>`;
+      list.appendChild(div);
+    }
+  }catch(e){}
+}
+function toggleAlerts(){
+  const p=document.getElementById('alerts-panel');
+  const showing=p.classList.contains('show');
+  p.className=showing?'alerts-panel':'alerts-panel show';
+  if(!showing){loadAlerts();markAlertsSeen()}
+}
+async function markAlertsSeen(){
+  await fetch(`${API}/api/alerts/mark-seen`,{method:'POST'});
+  document.getElementById('bell-badge').className='bell-badge';
+}
+async function delAlert(id,btn){
+  await fetch(`${API}/api/alerts/${id}`,{method:'DELETE'});
+  btn.closest('.alert-item').remove();
+}
+document.addEventListener('click',e=>{
+  const panel=document.getElementById('alerts-panel');
+  if(panel.classList.contains('show')&&!panel.contains(e.target)&&!e.target.closest('.bell-btn'))
+    panel.className='alerts-panel';
+});
+
+// ── EXPORT ────────────────────────────────────────────
+function exportCSV(){window.open(`${API}/api/export`,'_blank')}
+
+// ── UTILS ─────────────────────────────────────────────
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+
+document.getElementById('text-input').addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='Enter')analyze();
+});
+
+// ── INIT ──────────────────────────────────────────────
+loadStats();
+loadAlerts();
+setInterval(loadAlerts, 15000); // poll alerts every 15s
+</script>
+</body>
+</html>
